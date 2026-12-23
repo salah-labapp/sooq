@@ -23,7 +23,7 @@ body{
   padding-bottom:78px;
 }
 img{max-width:100%;display:block}
-button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit;font-size:inherit}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit;font-size:inherit;touch-action:manipulation}
 input,select,textarea{font-family:inherit;font-size:15px;color:var(--ink)}
 a{color:var(--brand);text-decoration:none}
 .wrap{max-width:1080px;margin:0 auto;padding:0 14px}
@@ -35,7 +35,9 @@ header.top{position:sticky;top:0;z-index:40;background:linear-gradient(180deg,#0
 .logo{display:flex;align-items:center;gap:7px;font-weight:800;font-size:17px;letter-spacing:-.2px;white-space:nowrap;flex:none}
 .logo .mark{width:29px;height:29px;border-radius:9px;background:#fff;color:var(--brand);display:grid;place-items:center;font-size:18px;font-weight:800}
 .searchbar{flex:1 1 auto;min-width:88px;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:8px 12px;min-width:0}
-.searchbar input{flex:1;background:transparent;border:0;outline:0;color:#fff;min-width:0}
+.searchbar input{flex:1;background:transparent;border:0;outline:0;color:#fff;min-width:0;-webkit-appearance:none;appearance:none}
+.searchbar input::-webkit-search-cancel-button,.searchbar input::-webkit-search-decoration{-webkit-appearance:none;display:none}
+.searchbar input::placeholder{opacity:1}
 .searchbar input::placeholder{color:rgba(255,255,255,.75)}
 .searchbar .ic{opacity:.9}
 .iconbtn{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.14);position:relative;font-size:17px}
@@ -44,15 +46,17 @@ header.top{position:sticky;top:0;z-index:40;background:linear-gradient(180deg,#0
 .topnav button{padding:7px 13px;border-radius:10px;color:rgba(255,255,255,.9);font-weight:600;font-size:14px}
 .topnav button.on{background:rgba(255,255,255,.2);color:#fff}
 @media(min-width:760px){.topnav{display:flex}body{padding-bottom:24px}}
+@media(max-width:759px){input,select,textarea{font-size:16px !important}}
+html{-webkit-text-size-adjust:100%}
 
 /* ===== generic ===== */
 .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);border:1px solid var(--line)}
 .sec-title{display:flex;align-items:center;justify-content:space-between;margin:20px 2px 10px}
 .sec-title h2{font-size:17px;margin:0;font-weight:800}
 .sec-title .more{font-size:13px;color:var(--brand);font-weight:700}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .chips::-webkit-scrollbar{display:none}
-.chip{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:7px 11px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:12.5px;font-weight:700;color:#33474f}
+.chip{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:7px 11px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:12.5px;font-weight:700;color:#33474f;touch-action:manipulation;user-select:none;-webkit-user-select:none;flex:0 0 auto}
 .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;border-radius:12px;background:var(--brand);color:#fff;font-weight:800;font-size:15px;transition:.15s}
 .btn:active{transform:scale(.985)}
@@ -130,8 +134,8 @@ nav.bottom .i{font-size:19px;line-height:1}
 .sumrow.total{font-weight:800;font-size:17px;border-top:1px dashed var(--line);margin-top:6px;padding-top:10px}
 .stepper{display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:700;color:var(--muted)}
 .stepper b{color:var(--brand)}
-.tabs{display:flex;gap:6px;background:#eaeff3;padding:4px;border-radius:12px;margin:12px 0;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
-.tabs button{flex:1 0 auto;padding:9px 12px;border-radius:9px;font-weight:700;font-size:13.5px;color:#4c626c;white-space:nowrap}
+.tabs{display:flex;gap:6px;background:#eaeff3;padding:4px;border-radius:12px;margin:12px 0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 0 auto;padding:9px 12px;border-radius:9px;font-weight:700;font-size:13.5px;color:#4c626c;white-space:nowrap;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .tabs button.on{background:#fff;color:var(--brand);box-shadow:0 1px 4px rgba(0,0,0,.07)}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
 @media(min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
@@ -161,6 +165,7 @@ table.tbl th{background:#f7f9fa;font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
+<div id="hd"></div>
 <div id="app"></div>
 <div id="modal"></div>
 <div id="toast" class="toast"></div>
@@ -287,14 +292,15 @@ const prodOf=id=>S.products.find(p=>p.id===id);
 const now=()=>Date.now();
 const uid=p=>p+Math.random().toString(36).slice(2,8);
 var route={v:'home',id:null,q:'',cat:'all',sort:'new',min:'',max:''};
-function syncHash(){try{history.replaceState(null,'','#'+route.v+(route.id?'/'+encodeURIComponent(route.id):''))}catch(e){}}
-function go(v,id){route={...route,v,id:id||null}; syncHash(); window.scrollTo(0,0); render()}
+function syncHash(push){try{const h='#'+route.v+(route.id?'/'+encodeURIComponent(route.id):''); if(push) history.pushState(null,'',h); else history.replaceState(null,'',h)}catch(e){}}
+function go(v,id){const changed=(route.v!==v)||((id||null)!==route.id); route={...route,v,id:id||null}; syncHash(changed); render({keepScroll:!changed}); if(changed) window.scrollTo(0,0)}
 function fromHash(){
   const h=(location.hash||'').replace(/^#/,''); if(!h) return;
   const parts=h.split('/');
   if(parts[0]){route.v=parts[0]; route.id=parts[1]?decodeURIComponent(parts[1]):null;}
 }
 window.addEventListener('hashchange',()=>{fromHash(); render()});
+window.addEventListener('popstate',()=>{fromHash(); render()});
 function toast(m){const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200)}
 
 /* ================== أدوات ================== */
@@ -343,22 +349,35 @@ function platformTotals(){
 
 /* ================== الهيكل ================== */
 function header(){
-  const n=cartCount();
   return `<header class="top">
     <div class="top-row">
       <div class="logo" onclick="go('home')" style="cursor:pointer"><span class="mark">س</span> سوق بلس</div>
       <div class="searchbar" onclick="go('list')">
         <span class="ic">${ic('search',18)}</span>
-        <input id="topsearch" placeholder="ابحث عن منتج" value="${esc(route.q)}" onkeydown="if(event.key==='Enter'){route.q=this.value;go('list')}" onclick="event.stopPropagation()">
+        <input id="topsearch" type="search" enterkeyhint="search" placeholder="ابحث عن منتج" value="${esc(route.q)}"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();route.q=this.value;go('list')}"
+          oninput="qLive(this.value)" onsearch="route.q=this.value;go('list')" onclick="event.stopPropagation()">
       </div>
       <button class="iconbtn" onclick="go('favorites')">${ic('heart',19)}</button>
-      <button class="iconbtn" onclick="go('cart')">${ic('cart',19)}${n?`<span class="badge">${n}</span>`:''}</button>
+      <button class="iconbtn" onclick="go('cart')">${ic('cart',19)}<span class="badge" id="cartbadge" style="${cartCount()?'':'display:none'}">${cartCount()}</span></button>
     </div>
-    <div class="topnav">
-      ${[['home','الرئيسية'],['list','كل السلع'],['orders','طلباتي'],['vendor','لوحة التاجر'],['admin','لوحة الإدارة']].map(([v,t])=>`<button class="${route.v===v?'on':''}" onclick="go('${v}')">${t}</button>`).join('')}
+    <div class="topnav" id="topnav">
+      ${[['home','الرئيسية'],['list','كل السلع'],['orders','طلباتي'],['vendor','لوحة التاجر'],['admin','لوحة الإدارة']].map(([v,t])=>`<button data-v="${v}" class="${route.v===v?'on':''}" onclick="go('${v}')">${t}</button>`).join('')}
     </div>
   </header>`;
 }
+/* الهيدر بيتبني مرة واحدة وبعدها بيتحدث في مكانه: عشان مربع البحث مايفقدش الفوكس والشاشة ماتقلبش */
+function renderHeader(){
+  const hd=document.getElementById('hd');
+  if(!hd.querySelector('header')) hd.innerHTML=header();
+  const n=cartCount(), b=document.getElementById('cartbadge');
+  if(b){ b.textContent=n; b.style.display=n?'':'none'; }
+  hd.querySelectorAll('#topnav button').forEach(x=>x.classList.toggle('on',x.dataset.v===route.v));
+  const ts=document.getElementById('topsearch');
+  if(ts && document.activeElement!==ts && ts.value!==route.q) ts.value=route.q||'';
+}
+let _qT=null;
+function qLive(v){ clearTimeout(_qT); _qT=setTimeout(()=>{ if(route.q!==v){route.q=v; if(route.v!=='list'){go('list')} else {render()} } },300); }
 function bottomNav(){
   const items=[['home','home','الرئيسية'],['list','search','بحث'],['cart','cart','السلة'],['favorites','heart','المفضلة'],['account','user','حسابي']];
   return `<nav class="bottom">${items.map(([v,i,t])=>`<button class="${route.v===v?'on':''}" onclick="go('${v}')"><span class="i">${ic(i,21)}</span>${t}</button>`).join('')}</nav>`;
@@ -907,17 +926,44 @@ function saveProduct(){
 }
 
 /* ================== الراوتر ================== */
-function render(){
+function render(opts){
+  opts=opts||{};
   const v=route.v;
   const views={home:viewHome,list:viewList,product:viewProduct,cart:viewCart,checkout:viewCheckout,
     orderdone:viewOrderDone,orders:viewOrders,favorites:viewFavorites,account:viewAccount,
     vendor:viewVendor,admin:viewAdmin,chatlist:viewChatList,chat:viewChat};
+  const y=window.scrollY||window.pageYOffset||0;
+  const rows=[...document.querySelectorAll('.chips,.tabs')].map(e=>e.scrollLeft);
   const body=(views[v]||viewHome)();
-  document.getElementById('app').innerHTML=header()+body+bottomNav();
-  const ts=document.getElementById('topsearch');
-  if(ts && route.q) ts.value=route.q;
+  document.getElementById('app').innerHTML=body+bottomNav();
+  renderHeader();
+  [...document.querySelectorAll('.chips,.tabs')].forEach((e,i)=>{ if(rows[i]) e.scrollLeft=rows[i]; });
+  const onChip=document.querySelector('.chips .chip.on');
+  if(onChip && onChip.scrollIntoView){ try{ onChip.scrollIntoView({block:'nearest',inline:'center'}) }catch(e){} }
+  if(opts.keepScroll!==false) window.scrollTo(0,y);
   if(v==='chat'){const b=document.getElementById('chatbox'); if(b) b.scrollTop=b.scrollHeight}
 }
+/* الضغط على التبويبات جوه صفوف بتتسحب أفقيًا على الموبايل كان بيضيع (المتصفح بيحسبها سحب) —
+   بنمسك اللمسة بنفسنا: لو الإصبع اتحرك أقل من 10 بكسل تعتبر ضغطة وننفذها */
+(function(){
+  let t0=null;
+  document.addEventListener('touchstart',e=>{
+    const el=e.target.closest('.chip,.tabs button');
+    if(!el||e.touches.length!==1){t0=null;return}
+    t0={x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now(),el};
+  },{passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(!t0||!e.touches.length)return;
+    if(Math.abs(e.touches[0].clientX-t0.x)>10||Math.abs(e.touches[0].clientY-t0.y)>10) t0=null;
+  },{passive:true});
+  document.addEventListener('touchend',e=>{
+    if(!t0)return; const {el,t}=t0; t0=null;
+    if(Date.now()-t>900) return;
+    if(!el.isConnected) return;
+    e.preventDefault();
+    el.click();
+  },{passive:false});
+})();
 fromHash();
 render();
 </script>
