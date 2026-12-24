@@ -458,7 +458,6 @@ function viewHome(){
     </div>
     <div class="row" style="margin:10px 2px 0;gap:6px;flex-wrap:wrap">
       <span class="pill g">${ic('truck',13)} التوصيل ${money((S.settings.mode==='flat') ? S.settings.flat : S.settings.min)} على الطلب</span>
-      <span class="pill b">${(S.settings.commission>0) ? 'عمولة المحلات '+S.settings.commission+'% بس' : 'بدون عمولة على المحلات دلوقتي'}</span>
     </div>
     <div class="sec-title"><h2>الأقسام</h2><span class="more" onclick="go('shops')">كل المحلات</span></div>
     <div class="cats">
@@ -593,7 +592,7 @@ function viewProduct(){
         </div>
         <div class="sumrow"><span>المسافة من المحل</span><b>${dl.km} كم</b></div>
         <div class="sumrow"><span>أجر التوصيل</span><b>${money(dl.fee)}</b></div>
-        <div class="small muted">الأجر = ${S.settings.base} ج أساسي + ${S.settings.perKm} ج لكل كيلومتر (بحد أدنى ${S.settings.min} ج).</div>
+        <div class="small muted">${(S.settings.mode==='flat') ? 'أجر توصيل ثابت '+S.settings.flat+' ج على الطلب.' : 'الأجر = '+S.settings.base+' ج أساسي + '+S.settings.perKm+' ج لكل كيلومتر (بحد أدنى '+S.settings.min+' ج).'}</div>
       </div>
 
       <div class="card" style="padding:12px;margin-bottom:12px">
@@ -601,12 +600,12 @@ function viewProduct(){
         <div class="small" style="line-height:1.8">${esc(p.desc)}</div>
       </div>
 
-      <div class="card" style="padding:12px;margin-bottom:12px">
+      ${(S.settings.commission>0)?`<div class="card" style="padding:12px;margin-bottom:12px">
         <div class="b" style="margin-bottom:8px">حساب البيعة (بيظهر للمحل)</div>
         <div class="sumrow"><span>سعر البيع</span><b>${money(p.price)}</b></div>
         <div class="sumrow"><span>عمولة سوق بني عبيد (${S.settings.commission}%)</span><b style="color:var(--red)">− ${money(com)}</b></div>
         <div class="sumrow total"><span>صافي المحل</span><b style="color:var(--brand-d)">${money(p.price-com)}</b></div>
-      </div>
+      </div>`:''}
 
       <div class="buybar">
         <button class="btn wide" onclick="addCart('${p.id}')">${ic('cart',18)} أضف للسلة</button>
