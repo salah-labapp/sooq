@@ -1240,6 +1240,27 @@ function setBar(txt, bad) {
   el.style.borderBottomColor = bad ? '#f0b4b4' : '';
 }
 
+
+/* تحديث حالة طلبات العميل من السيرفر */
+function refreshMyOrders() {
+  var list = [];
+  try { list = JSON.parse(localStorage.getItem('sooq_orders') || '[]'); } catch (e) {}
+  if (!list.length) return Promise.resolve(false);
+  var jobs = list.slice(0, 10).map(function (it) {
+    return apiCall('track', { code: it.code, phone: it.phone }).then(function (r) {
+      if (!r.ok) return;
+      var o = S.orders.filter(function (x) { return x.code === it.code; })[0];
+      if (!o) return;
+      (r.subs || []).forEach(function (s) {
+        var loc = (o.subs || []).filter(function (z) { return z.id === s.id; })[0];
+        if (loc) { loc.status = s.status; if (s.courierName) loc.courierName = s.courierName; }
+      });
+      o.status = orderStatus(o);
+    });
+  });
+  return Promise.all(jobs).then(function () { save(); return true; });
+}
+
 function boot() {
   if (!API.url) { API.online = false; render(); return; }
   API.online = true;
@@ -1251,6 +1272,7 @@ function boot() {
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     if (['vendor', 'courier', 'admin'].indexOf(route.v) >= 0) refreshRole(route.v);
+    if (['orders', 'order', 'orderdone'].indexOf(route.v) >= 0) refreshMyOrders().then(function (ch) { if (ch) render(); });
   }, 15000);
 }
 
