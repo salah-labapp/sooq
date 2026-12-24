@@ -33,6 +33,9 @@ a{color:var(--brand);text-decoration:none}
 .sp{flex:1}
 @media(max-width:759px){input,select,textarea{font-size:16px !important}}
 
+.demobar{background:var(--gold-l);color:#6b4a00;border-bottom:1px solid #f0d29a;font-size:12.5px;font-weight:800;text-align:center;padding:6px 10px;line-height:1.4}
+.demobar b{color:#8a5a00}
+.demonote{background:var(--gold-l);border:1px solid #f0d29a;color:#6b4a00;border-radius:12px;padding:9px 11px;font-size:12.5px;font-weight:700;line-height:1.5;margin-bottom:12px}
 /* header */
 header.top{position:sticky;top:0;z-index:40;background:linear-gradient(180deg,#0e7c6b,#0b6a5b);color:#fff;box-shadow:0 2px 12px rgba(10,60,52,.18)}
 .top-row{display:flex;align-items:center;gap:9px;padding:10px 12px;max-width:1080px;margin:0 auto}
@@ -139,6 +142,7 @@ nav.bottom button.on{color:var(--brand)}
 </style>
 </head>
 <body>
+<div class="demobar" id="demobar">دي <b>نسخة تجريبية</b> للتجربة — الطلبات مش بتوصل للمحل ولا للمندوب لسه</div>
 <div id="hd"></div>
 <div id="app"></div>
 <div id="modal" class="modal"></div>
@@ -659,6 +663,7 @@ function viewCheckout(){
   if(!t.groups.length) return `<div class="wrap"><div class="empty">السلة فاضية</div></div>`;
   return `<div class="wrap">
     <div class="sec-title"><h2>إتمام الطلب</h2></div>
+    <div class="demonote">نسخة تجريبية — الطلب بيتحفظ على جهازك بس ومش بيوصل لأي محل أو مندوب. اكتب بيانات وهمية ومتكتبش بياناتك الحقيقية.</div>
     <div class="card" style="padding:14px;margin-bottom:12px">
       <div class="field"><label>الاسم</label><input id="ck-name" placeholder="اسمك" value="${esc(route.custName||'')}"></div>
       <div class="field"><label>الموبايل</label><input id="ck-phone" inputmode="numeric" placeholder="01xxxxxxxxx" value="${esc(route.custPhone||'')}"></div>
@@ -705,9 +710,10 @@ function viewOrderDone(){
   return `<div class="wrap">
     <div class="card" style="padding:18px;margin-top:14px;text-align:center">
       <div style="width:58px;height:58px;border-radius:50%;background:var(--brand-l);color:var(--brand);display:grid;place-items:center;margin:0 auto 10px">${ic('check',30)}</div>
-      <div class="b" style="font-size:17px">تم استلام طلبك</div>
-      <div class="small muted" style="margin-top:4px">رقم الطلب <b>${esc(o.code)}</b> — هنتواصل معاك على ${esc(o.customer.phone)}</div>
+      <div class="b" style="font-size:17px">الطلب اتسجل في النسخة التجريبية</div>
+      <div class="small muted" style="margin-top:4px">رقم الطلب <b>${esc(o.code)}</b></div>
     </div>
+    <div class="demonote" style="margin-top:12px">تنبيه مهم: دي نسخة تجريبية. الطلب ده <b>مش هيوصل</b> للمحل ولا للمندوب، ومحدش هيتواصل معاك، ومفيش أي دفع أو التزام. الشاشات اللي بعدها بتوريك شكل الطلب عند المحل والمندوب.</div>
     <div class="card" style="padding:14px;margin-top:12px">
       <div class="b" style="margin-bottom:8px">تفاصيل الطلب</div>
       ${o.subs.map(s=>`<div class="sumrow"><span>${esc(s.shopName)} (${s.items.length} صنف) + توصيل ${s.km} كم</span><b>${money(s.goods+s.delivery)}</b></div>`).join('')}
@@ -750,6 +756,7 @@ function viewOrder(){
   const st=SUB_STATUS[orderStatus(o)]||['جديد','y'];
   return `<div class="wrap">
     <div class="sec-title"><h2>طلب ${esc(o.code)}</h2><span class="pill ${st[1]}">${st[0]}</span></div>
+    <div class="demonote">نسخة تجريبية — الطلب ده على جهازك بس ومش بيوصل للمحل ولا للمندوب.</div>
     <div class="card" style="padding:14px;margin-bottom:12px">
       <div class="small muted">التوصيل إلى: ${esc(o.customer.name)} • ${esc(o.customer.phone)}<br>${esc(zoneOf(o.customer.zone).name)} — ${esc(o.customer.street)}</div>
     </div>
