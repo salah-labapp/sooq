@@ -1519,6 +1519,9 @@ function viewAdmin() {
   if (!tok('admin')) return viewLogin('admin');
   if (!SRV.admin) { refreshRole('admin'); return `<div class="wrap"><div class="empty">بنحمّل بيانات الإدارة...</div></div>`; }
   const d = SRV.admin, t = d.totals, s = d.settings || {}, tab = route.tab || 'overview';
+  const ed = SRV.editShop || null;
+  const zoneOpts = (sel) => ZONES.map(z => `<option value="${z.id}" ${z.id === sel ? 'selected' : ''}>${esc(z.name)}</option>`).join('');
+  const catOpts = (sel) => CATS.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   return `<div class="wrap">
     <div class="sec-title"><h2>لوحة الإدارة</h2><span class="pill g">سوق بني عبيد</span></div>
     <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
@@ -1528,53 +1531,128 @@ function viewAdmin() {
       <div class="card" style="padding:12px"><div class="small muted">عمولات (${s.commissionPct}%)</div><div class="b" style="font-size:17px;color:var(--gold)">${money(t.commission)}</div></div>
     </div>
     <div class="tabs">
-      ${[['overview', 'آخر الطلبات'], ['money', 'العمولة والتوصيل'], ['shops', 'المحلات'], ['couriers', 'المناديب']].map(([k, txt]) => `<button class="${tab === k ? 'on' : ''}" onclick="route.tab='${k}';render()">${txt}</button>`).join('')}
+      ${[['overview', 'آخر الطلبات'], ['shops', 'المحلات (' + d.shops.length + ')'], ['couriers', 'المناديب (' + d.couriers.length + ')'], ['add', ed ? 'تعديل محل' : 'إضافة محل'], ['money', 'العمولة والتوصيل']].map(([k, txt]) => `<button class="${tab === k ? 'on' : ''}" onclick="route.tab='${k}';render()">${txt}</button>`).join('')}
     </div>
+
     ${tab === 'overview' ? `<div style="display:grid;gap:10px">
       ${d.recent.map(x => `<div class="card" style="padding:10px">
         <div class="between"><div class="b small">${esc(x.orderCode || '')} — ${esc(x.shopName)}</div><span class="pill">${(SUB_STATUS[x.status] || ['جديد'])[0]}</span></div>
-        <div class="small muted">${esc(x.customer.name)} • ${x.km} كم • عمولة ${money(x.commission)}</div>
+        <div class="small muted">${esc(x.customer.name)} • ${x.km} كم • ${money(x.goods)}</div>
       </div>`).join('') || '<div class="empty">مفيش طلبات لسه.</div>'}
     </div>` : ''}
+
+    ${tab === 'shops' ? `<div style="display:grid;gap:8px">
+      ${d.shops.map(x => `<div class="card" style="padding:10px">
+        <div class="between"><div class="b small">${esc(x.name)}</div>
+          <span class="pill ${x.active ? 'g' : 'r'}">${x.active ? 'مفعّل' : 'موقوف'}</span></div>
+        <div class="small muted">${esc((zoneOf(x.zone) || {}).name || '')} • ${esc(x.phone)} • ${x.open ? 'مفتوح' : 'مقفول'}</div>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn ghost sm" onclick="adminEdit('${x.id}')">تعديل</button>
+          <button class="btn gray sm" onclick="adminShopOpen('${x.id}',${!x.open})">${x.open ? 'اقفل المحل' : 'افتح المحل'}</button>
+          <button class="btn ${x.active ? 'red' : ''} sm" onclick="adminShopActive('${x.id}',${!x.active})">${x.active ? 'إيقاف' : 'تفعيل'}</button>
+        </div>
+      </div>`).join('')}
+    </div>` : ''}
+
+    ${tab === 'couriers' ? `<div style="display:grid;gap:8px">
+      ${d.couriers.map(x => `<div class="card" style="padding:10px">
+        <div class="between"><div class="b small">${esc(x.name)}</div><span class="pill ${x.active ? 'g' : 'r'}">${x.active ? 'متاح' : 'موقوف'}</span></div>
+        <div class="small muted">${esc(x.phone)}</div>
+      </div>`).join('') || '<div class="empty">مفيش مناديب.</div>'}
+      <div class="card" style="padding:14px;margin-top:6px">
+        <div class="b" style="margin-bottom:8px">إضافة مندوب جديد</div>
+        <div class="field"><label>اسم المندوب</label><input id="ac-name" placeholder="مثال: محمود عبد الله"></div>
+        <div class="field"><label>الموبايل</label><input id="ac-phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label>الإيميل (كود الدخول بيتبعت عليه)</label><input id="ac-email" inputmode="email" placeholder="name@gmail.com"></div>
+        <div class="row2">
+          <div class="field"><label>منطقته</label><select id="ac-zone">${zoneOpts('z1')}</select></div>
+          <div class="field"><label>المركبة</label><select id="ac-vehicle"><option>موتوسكيل</option><option>توك توك</option><option>عجلة</option><option>عربية</option></select></div>
+        </div>
+        <button class="btn wide" onclick="adminAddCourier()">أضف المندوب</button>
+      </div>
+    </div>` : ''}
+
+    ${tab === 'add' ? `<div class="card" style="padding:14px">
+      <div class="b" style="margin-bottom:8px">${ed ? 'تعديل: ' + esc(ed.name) : 'إضافة محل جديد'}</div>
+      <div class="field"><label>اسم المحل</label><input id="as-name" placeholder="مثال: سوبر ماركت النور" value="${esc(ed ? ed.name : '')}"></div>
+      <div class="row2">
+        <div class="field"><label>القسم</label><select id="as-cat">${catOpts(ed ? ed.cat : 'grocery')}</select></div>
+        <div class="field"><label>المنطقة</label><select id="as-zone">${zoneOpts(ed ? ed.zone : 'z1')}</select></div>
+      </div>
+      <div class="field"><label>موبايل المحل (اللي هيدخل بيه)</label><input id="as-phone" inputmode="numeric" placeholder="01xxxxxxxxx" value="${esc(ed ? ed.phone : '')}"></div>
+      <div class="field"><label>الإيميل (كود الدخول بيتبعت عليه)</label><input id="as-email" inputmode="email" placeholder="shop@gmail.com" value="${esc(ed ? (ed.email || '') : '')}"></div>
+      <div class="field"><label>وصف قصير</label><input id="as-desc" placeholder="مثال: مواد غذائية ومنظفات" value="${esc(ed ? ed.desc : '')}"></div>
+      <div class="field"><label>تقييم (اختياري)</label><input id="as-rating" inputmode="decimal" placeholder="4.5" value="${ed ? ed.rating : ''}"></div>
+      <button class="btn wide" onclick="adminSaveShop(${ed ? "'" + ed.id + "'" : 'null'})">${ed ? 'احفظ التعديل' : 'أضف المحل'}</button>
+      ${ed ? `<button class="btn ghost wide" style="margin-top:8px" onclick="SRV.editShop=null;route.tab='shops';render()">إلغاء</button>` : ''}
+      <div class="small muted" style="margin-top:8px">المحل بيظهر في التطبيق على طول، وبيدخل لوحته بكود ٦ أرقام على الإيميل ده.</div>
+    </div>` : ''}
+
     ${tab === 'money' ? `<div class="card" style="padding:14px">
       <div class="field"><label>العمولة (%)</label><input id="st-com" type="number" step="0.1" inputmode="decimal" value="${s.commissionPct}"></div>
       <div class="row2">
-        <div class="field"><label>أساسي (جنيه)</label><input id="st-base" type="number" inputmode="numeric" value="${s.baseFee}"></div>
-        <div class="field"><label>لكل كيلومتر</label><input id="st-km" type="number" inputmode="numeric" value="${s.perKm}"></div>
+        <div class="field"><label>أجر التوصيل الثابت (جنيه)</label><input id="st-flat" type="number" inputmode="numeric" value="${s.flatFee}"></div>
+        <div class="field"><label>طريقة الحساب</label><select id="st-mode"><option value="flat" ${(s.deliveryMode || 'flat') === 'flat' ? 'selected' : ''}>ثابت على الطلب</option><option value="distance" ${s.deliveryMode === 'distance' ? 'selected' : ''}>حسب المسافة</option></select></div>
       </div>
       <div class="row2">
-        <div class="field"><label>حد أدنى</label><input id="st-min" type="number" inputmode="numeric" value="${s.minFee}"></div>
-        <div class="field"><label>حد أقصى</label><input id="st-max" type="number" inputmode="numeric" value="${s.maxFee}"></div>
+        <div class="field"><label>أساسي (لو بالمسافة)</label><input id="st-base" type="number" inputmode="numeric" value="${s.baseFee}"></div>
+        <div class="field"><label>لكل كيلومتر</label><input id="st-km" type="number" inputmode="numeric" value="${s.perKm}"></div>
       </div>
-      <div class="small muted" style="margin-bottom:10px">مثال: مشوار نص كيلو = ${Math.round(Math.min(+s.maxFee, Math.max(+s.minFee, +s.baseFee + +s.perKm * 0.5)))} ج</div>
       <button class="btn wide" onclick="adminSaveSettings()">حفظ الإعدادات</button>
+      <div class="small muted" style="margin-top:8px">الأجر الثابت بيتحسب مرة واحدة على الطلب كله، حتى لو الطلب من أكتر من محل.</div>
     </div>` : ''}
-    ${tab === 'shops' ? `<div style="display:grid;gap:8px">
-      ${d.shops.map(x => `<div class="card" style="padding:10px"><div class="between"><div class="b small">${esc(x.name)}</div>
-        <button class="btn ${x.active ? 'red' : ''} sm" onclick="adminShopActive('${x.id}',${!x.active})">${x.active ? 'إيقاف' : 'تفعيل'}</button></div>
-        <div class="small muted">${esc((zoneOf(x.zone) || {}).name || '')} • ${esc(x.phone)}</div></div>`).join('')}
-    </div>` : ''}
-    ${tab === 'couriers' ? `<div style="display:grid;gap:8px">
-      ${d.couriers.map(x => `<div class="card" style="padding:10px"><div class="between"><div class="b small">${esc(x.name)}</div><span class="pill ${x.active ? 'g' : 'r'}">${x.active ? 'متاح' : 'موقوف'}</span></div>
-        <div class="small muted">${esc(x.phone)}</div></div>`).join('')}
-    </div>` : ''}
+
     <div style="margin-top:14px"><button class="btn ghost sm" onclick="logout('admin','admin')">خروج</button></div>
     <div style="height:20px"></div>
   </div>`;
 }
 
-function adminSaveSettings() {
-  const g = id => +(document.getElementById(id) || {}).value;
-  const body = { commissionPct: g('st-com'), baseFee: g('st-base'), perKm: g('st-km'), minFee: g('st-min'), maxFee: g('st-max') };
-  apiCall('adminSetSettings', body, 'admin').then(res => {
-    if (!res.ok) return toast(res.error);
-    toast('اتحفظت الإعدادات');
-    apiCall('catalog').then(c => { if (c.ok) applyCatalog(c); refreshRole('admin'); });
+function adminEdit(shopId) {
+  const a = SRV.admin;
+  const sh = a && a.shops.filter(x => x.id === shopId)[0];
+  if (!sh) return toast('المحل مش موجود');
+  SRV.editShop = sh;
+  route.tab = 'add';
+  render();
+}
+
+function adminSaveShop(shopId) {
+  const g = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const body = { name: g('as-name'), cat: g('as-cat'), zone: g('as-zone'), phone: g('as-phone'), email: g('as-email'), desc: g('as-desc'), rating: g('as-rating') };
+  const action = shopId ? 'adminEditShop' : 'adminAddShop';
+  if (shopId) body.shopId = shopId;
+  apiCall(action, body, 'admin').then(res => {
+    if (!res.ok) return toast(res.error || 'مش عارف أحفظ');
+    toast(shopId ? 'اتحفظ التعديل' : 'اتضاف المحل — هيظهر في التطبيق دلوقتي');
+    SRV.editShop = null;
+    route.tab = 'shops';
+    apiCall('catalog').then(c => { if (c.ok) applyCatalog(c); });
+    refreshRole('admin');
   });
 }
+
+function adminAddCourier() {
+  const g = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  apiCall('adminAddCourier', { name: g('ac-name'), phone: g('ac-phone'), email: g('ac-email'), zone: g('ac-zone'), vehicle: g('ac-vehicle') }, 'admin').then(res => {
+    if (!res.ok) return toast(res.error || 'مش عارف أضيف المندوب');
+    toast('اتضاف المندوب');
+    refreshRole('admin');
+  });
+}
+
+function adminShopOpen(shopId, open) {
+  apiCall('adminShopOpen', { shopId: shopId, open: open }, 'admin').then(res => {
+    if (!res.ok) return toast(res.error);
+    apiCall('catalog').then(c => { if (c.ok) applyCatalog(c); });
+    refreshRole('admin');
+  });
+}
+
 function adminShopActive(shopId, active) {
   apiCall('adminShopActive', { shopId: shopId, active: active }, 'admin').then(res => {
     if (!res.ok) return toast(res.error);
+    toast(active ? 'اتفعّل المحل' : 'اتوقف المحل');
+    apiCall('catalog').then(c => { if (c.ok) applyCatalog(c); });
     refreshRole('admin');
   });
 }
@@ -1631,6 +1709,24 @@ function doCheckout() {
 
 /* نشغّل الاتصال بالسيرفر بعد ما كل الدوال اتعرّفت */
 boot();
+
+function adminSaveSettings() {
+  const g = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const body = {
+    commissionPct: Number(g('st-com') || 0),
+    deliveryMode: g('st-mode') || 'flat',
+    flatFee: Number(g('st-flat') || 15),
+    baseFee: Number(g('st-base') || 10),
+    perKm: Number(g('st-km') || 4),
+    minFee: Number(S.settings.min || 12),
+    maxFee: Number(S.settings.max || 35)
+  };
+  apiCall('adminSetSettings', body, 'admin').then(res => {
+    if (!res.ok) return toast(res.error);
+    toast('اتحفظت الإعدادات');
+    apiCall('catalog').then(c => { if (c.ok) applyCatalog(c); refreshRole('admin'); });
+  });
+}
 
 </script>
 </body>
