@@ -142,7 +142,6 @@ nav.bottom button.on{color:var(--brand)}
 </style>
 </head>
 <body>
-<div class="demobar" id="demobar">دي <b>نسخة تجريبية</b> للتجربة — الطلبات مش بتوصل للمحل ولا للمندوب لسه</div>
 <div id="hd"></div>
 <div id="app"></div>
 <div id="modal" class="modal"></div>
@@ -663,7 +662,7 @@ function viewCheckout(){
   if(!t.groups.length) return `<div class="wrap"><div class="empty">السلة فاضية</div></div>`;
   return `<div class="wrap">
     <div class="sec-title"><h2>إتمام الطلب</h2></div>
-    <div class="demonote">${(typeof API!=='undefined' && API.online) ? 'الطلب هيتسجل عند سوق بني عبيد ويظهر للمحل والمندوب على أجهزتهم. بياناتك بتتستخدم للتوصيل بس.' : 'نسخة تجريبية — الطلب بيتحفظ على جهازك بس ومش بيوصل لأي محل أو مندوب. اكتب بيانات وهمية ومتكتبش بياناتك الحقيقية.'}</div>
+    <div class="demonote">الطلب هيتسجل عند سوق بني عبيد ويظهر للمحل والمندوب على أجهزتهم. بياناتك بتتستخدم للتوصيل بس.</div>
     <div class="card" style="padding:14px;margin-bottom:12px">
       <div class="field"><label>الاسم</label><input id="ck-name" placeholder="اسمك" value="${esc(route.custName||'')}"></div>
       <div class="field"><label>الموبايل</label><input id="ck-phone" inputmode="numeric" placeholder="01xxxxxxxxx" value="${esc(route.custPhone||'')}"></div>
@@ -714,10 +713,10 @@ function viewOrderDone(){
   return `<div class="wrap">
     <div class="card" style="padding:18px;margin-top:14px;text-align:center">
       <div style="width:58px;height:58px;border-radius:50%;background:var(--brand-l);color:var(--brand);display:grid;place-items:center;margin:0 auto 10px">${ic('check',30)}</div>
-      <div class="b" style="font-size:17px">${(typeof API!=='undefined' && API.online) ? 'تم استلام طلبك' : 'الطلب اتسجل في النسخة التجريبية'}</div>
+      <div class="b" style="font-size:17px">تم استلام طلبك</div>
       <div class="small muted" style="margin-top:4px">رقم الطلب <b>${esc(o.code)}</b></div>
     </div>
-    <div class="demonote" style="margin-top:12px">${(typeof API!=='undefined' && API.online) ? 'المحل والمندوب استلموا الطلب على أجهزتهم. تقدر تتابع الحالة من «طلباتي». الدفع كاش للمندوب عند الاستلام.' : 'تنبيه مهم: دي نسخة تجريبية. الطلب ده <b>مش هيوصل</b> للمحل ولا للمندوب، ومحدش هيتواصل معاك، ومفيش أي دفع أو التزام.'}</div>
+    <div class="demonote" style="margin-top:12px">المحل والمندوب استلموا الطلب على أجهزتهم. تقدر تتابع الحالة من «طلباتي». الدفع كاش للمندوب عند الاستلام.</div>
     <div class="card" style="padding:14px;margin-top:12px">
       <div class="b" style="margin-bottom:8px">تفاصيل الطلب</div>
       ${o.subs.map(s=>`<div class="sumrow"><span>${esc(s.shopName)} (${s.items.length} صنف) + توصيل ${s.km} كم</span><b>${money(s.goods+s.delivery)}</b></div>`).join('')}
@@ -760,7 +759,7 @@ function viewOrder(){
   const st=SUB_STATUS[orderStatus(o)]||['جديد','y'];
   return `<div class="wrap">
     <div class="sec-title"><h2>طلب ${esc(o.code)}</h2><span class="pill ${st[1]}">${st[0]}</span></div>
-    <div class="demonote">${(typeof API!=='undefined' && API.online) ? 'الطلب متسجل على السيرفر — الحالة بتتحدّث لما المحل يقبل والمندوب يستلم ويسلّم.' : 'نسخة تجريبية — الطلب ده على جهازك بس ومش بيوصل للمحل ولا للمندوب.'}</div>
+    <div class="demonote">الحالة بتتحدّث لما المحل يقبل والمندوب يستلم ويسلّم.</div>
     <div class="card" style="padding:14px;margin-bottom:12px">
       <div class="small muted">التوصيل إلى: ${esc(o.customer.name)} • ${esc(o.customer.phone)}<br>${esc(zoneOf(o.customer.zone).name)} — ${esc(o.customer.street)}</div>
     </div>
@@ -1265,7 +1264,7 @@ function boot() {
   if (!API.url) { API.online = false; render(); return; }
   API.online = true;
   apiCall('catalog').then(res => {
-    if (res && res.ok) { applyCatalog(res); SRV.err = ''; setBar('دي <b>نسخة تجريبية</b> للتجربة — الطلبات بتوصل المحل والمندوب، ومفيش دفع أونلاين', false); }
+    if (res && res.ok) { applyCatalog(res); SRV.err = ''; }
     else { SRV.err = (res && res.error) || 'مفيش اتصال بالسيرفر'; setBar('⚠ مفيش اتصال بالسيرفر دلوقتي — الطلبات متوقفة لحد ما الاتصال يرجع', true); }
     render();
   });
