@@ -685,6 +685,10 @@ function viewCheckout(){
       <div class="sumrow total"><span>الإجمالي</span><b>${money(t.total)}</b></div>
       <div class="small muted" style="margin-top:8px">الدفع كاش للمندوب عند الاستلام. مفيش أي دفع أونلاين.</div>
     </div>
+    <label class="card" style="display:flex;gap:9px;align-items:flex-start;padding:12px;margin-bottom:12px;cursor:pointer">
+      <input id="ck-consent" type="checkbox" style="width:20px;height:20px;margin-top:2px;flex:none">
+      <span class="small">أوافق إن سوق بني عبيد يستخدم اسمي ورقمي وعنواني لتوصيل الطلب، والمحل والمندوب يشوفوا اللي محتاجينه للتوصيل بس.</span>
+    </label>
     <button class="btn wide" onclick="doCheckout()">أكّد الطلب — ${money(t.total)}</button>
     <div style="height:20px"></div>
   </div>`;
@@ -833,7 +837,7 @@ function sendReport(pid){
 }
 
 /* ================== لوحة المحل ================== */
-function viewVendor(){
+function viewVendorDemo(){
   const sid=route.shop||S.shops[0].id;
   const s=S.shops.find(x=>x.id===sid)||S.shops[0];
   const w=shopWallet(s.id);
@@ -978,7 +982,7 @@ function addProduct(shopId){
 }
 
 /* ================== لوحة الإدارة ================== */
-function viewAdmin(){
+function viewAdminDemo(){
   const tab=route.tab||'overview';
   const orders=S.orders;
   const goods=orders.reduce((a,o)=>a+o.goods,0);
@@ -1077,7 +1081,7 @@ function saveSettings(){
 }
 
 /* ================== لوحة المندوب ================== */
-function viewCourier(){
+function viewCourierDemo(){
   const cid=route.cid||S.couriers[0].id;
   const c=courierOf(cid)||S.couriers[0];
   const tab=route.tab||'available';
@@ -1176,6 +1180,433 @@ function render(opts){
 })();
 fromHash();
 render();
+</script>
+<script>
+/* ===================================================================
+   طبقة السيرفر — Apps Script Web App
+   بتشتغل لما يكون API.url متظبط؛ من غيره التطبيق بيفضل ديمو محلي.
+   =================================================================== */
+const API = { url: 'https://script.google.com/macros/s/AKfycbzjlBbytq3l-Gp4B4H_WcfoEwhcyPZzjidQY7vP7gvQFhUWvrC3VYjqBd_bNEBTtRzm/exec', online: false };
+const SRV = { catalog: null, err: '', login: null, vendor: null, courier: null, admin: null, lastOrder: null, busy: '' };
+
+function tok(role) { try { return localStorage.getItem('sooq_tok_' + role) || ''; } catch (e) { return ''; } }
+function setTok(role, t) { try { if (t) localStorage.setItem('sooq_tok_' + role, t); else localStorage.removeItem('sooq_tok_' + role); } catch (e) {} }
+
+function apiCall(action, data, role) {
+  if (!API.url) return Promise.resolve({ ok: false, error: 'السيرفر مش متظبط' });
+  return fetch(API.url, { method: 'POST', redirect: 'follow', body: JSON.stringify({ action: action, token: role ? tok(role) : '', data: data || {} }) })
+    .then(r => r.text())
+    .then(t => { try { return JSON.parse(t); } catch (e) { return { ok: false, error: 'رد غير مفهوم من السيرفر' }; } })
+    .catch(e => ({ ok: false, error: 'مفيش اتصال بالسيرفر — جرب تاني' }));
+}
+
+function haversine(a, b) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/* نفس حساب السيرفر بالظبط — للعرض بس؛ السيرفر هو اللي بيحسب فعليًا */
+function deliveryFor(shopZoneId, custZoneId) {
+  const a = ZONES.find(z => z.id === shopZoneId) || ZONES[0];
+  const b = ZONES.find(z => z.id === custZoneId) || ZONES[0];
+  let km = Math.round(haversine(a, b) * 2) / 2;
+  if (!km || km < 0.5) km = 0.5;
+  const st = S.settings || { base: 10, perKm: 4, min: 12, max: 35 };
+  const fee = Math.round(Math.min(st.max, Math.max(st.min, st.base + st.perKm * km)));
+  return { km: km, fee: fee };
+}
+function commissionOf(price) {
+  const pct = (S.settings && S.settings.commission) || 1;
+  return Math.round(Number(price) * pct / 100);
+}
+
+function applyCatalog(res) {
+  S.settings = { commission: res.settings.commissionPct, base: res.settings.baseFee, perKm: res.settings.perKm, min: res.settings.minFee, max: res.settings.maxFee };
+  S.shops = (res.shops || []).map(s => ({ id: s.id, name: s.name, cat: s.cat, zone: s.zone, phone: s.phone, rating: s.rating, open: s.open, desc: s.desc }));
+  S.products = (res.products || []).map(p => ({ id: p.id, shop: p.shop, cat: p.cat, title: p.title, price: p.price, old: p.old, unit: p.unit, stock: p.stock, desc: p.desc, photo: p.photo }));
+  if (res.zones && res.zones.length) { ZONES.length = 0; res.zones.forEach(z => ZONES.push(z)); }
+  SRV.catalog = res;
+  save();
+}
+
+function setBar(txt, bad) {
+  const el = document.getElementById('demobar');
+  if (!el) return;
+  el.innerHTML = txt;
+  el.style.background = bad ? 'var(--red-l)' : '';
+  el.style.color = bad ? '#8a1f1f' : '';
+  el.style.borderBottomColor = bad ? '#f0b4b4' : '';
+}
+
+function boot() {
+  if (!API.url) { API.online = false; render(); return; }
+  API.online = true;
+  apiCall('catalog').then(res => {
+    if (res && res.ok) { applyCatalog(res); SRV.err = ''; setBar('دي <b>نسخة تجريبية</b> للتجربة — الطلبات بتوصل المحل والمندوب، ومفيش دفع أونلاين', false); }
+    else { SRV.err = (res && res.error) || 'مفيش اتصال بالسيرفر'; setBar('⚠ مفيش اتصال بالسيرفر دلوقتي — الطلبات متوقفة لحد ما الاتصال يرجع', true); }
+    render();
+  });
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (['vendor', 'courier', 'admin'].indexOf(route.v) >= 0) refreshRole(route.v);
+  }, 15000);
+}
+
+function refreshRole(view) {
+  const role = view === 'vendor' ? 'shop' : view === 'courier' ? 'courier' : 'admin';
+  if (!tok(role)) return;
+  const action = view === 'vendor' ? 'myShop' : view === 'courier' ? 'courierJobs' : 'adminOverview';
+  apiCall(action, {}, role).then(res => {
+    if (!res.ok) { if (/الجلسة/.test(res.error || '')) { setTok(role, ''); } render(); return; }
+    if (view === 'vendor') SRV.vendor = res;
+    if (view === 'courier') { SRV.courier = res; apiCall('courierStats', {}, 'courier').then(s => { if (s.ok) SRV.courier.stats = s.stats; render(); }); return; }
+    if (view === 'admin') SRV.admin = res;
+    render();
+  });
+}
+
+/* ===================== شاشة الدخول ===================== */
+function viewLogin(role) {
+  const titles = { shop: 'لوحة المحل', courier: 'لوحة المندوب', admin: 'لوحة الإدارة' };
+  const L = SRV.login && SRV.login.role === role ? SRV.login : null;
+  return `<div class="wrap">
+    <div class="sec-title"><h2>${titles[role]}</h2><span class="pill g">دخول بكود</span></div>
+    <div class="card" style="padding:16px">
+      <div class="small muted" style="margin-bottom:10px">اكتب رقم الموبايل المسجل عندنا، هنبعتلك كود ٦ أرقام على الإيميل المسجل.</div>
+      <div class="field"><label>رقم الموبايل</label>
+        <input id="lg-phone" inputmode="numeric" placeholder="01xxxxxxxxx" value="${esc(L ? L.phone : '')}"></div>
+      ${L && L.sent ? `<div class="field"><label>الكود (٦ أرقام)</label><input id="lg-code" inputmode="numeric" placeholder="000000" value=""></div>
+        <div class="small muted" style="margin-bottom:10px">اتبعت على ${esc(L.to || 'الإيميل المسجل')}</div>` : ''}
+      <div class="row" style="gap:8px">
+        ${L && L.sent
+          ? `<button class="btn" style="flex:1" onclick="doLogin('${role}')">دخول</button>
+             <button class="btn ghost" onclick="requestCode('${role}',1)">كود تاني</button>`
+          : `<button class="btn wide" onclick="requestCode('${role}')">ابعتلي كود</button>`}
+      </div>
+      ${L && L.note ? `<div class="small muted" style="margin-top:10px">${esc(L.note)}</div>` : ''}
+    </div>
+    <div style="height:20px"></div>
+  </div>`;
+}
+
+function phoneLocal(v) {
+  let p = String(v || '').replace(/\D/g, '');
+  if (p.indexOf('20') === 0) p = '0' + p.slice(2);
+  return p;
+}
+
+function requestCode(role, again) {
+  const el = document.getElementById('lg-phone');
+  const phone = phoneLocal(el ? el.value : (SRV.login ? SRV.login.phone : ''));
+  if (!/^01[0-9]{9}$/.test(phone)) return toast('اكتب رقم موبايل صح (11 رقم يبدأ بـ 01)');
+  toast('بنبعت الكود...');
+  apiCall('requestCode', { role: role, phone: phone }).then(res => {
+    if (!res.ok) return toast(res.error || 'مش عارف أبعت الكود');
+    SRV.login = { role: role, phone: phone, sent: !!res.sent, to: res.to || '', note: res.note || '' };
+    if (!res.sent) toast('مفيش إيميل مسجل — الإدارة تعمل لك كود');
+    render();
+  });
+}
+
+function doLogin(role) {
+  const codeEl = document.getElementById('lg-code');
+  const code = codeEl ? codeEl.value.trim() : '';
+  if (!/^[0-9]{6}$/.test(code)) return toast('اكتب الكود ٦ أرقام');
+  apiCall('verifyCode', { role: role, phone: SRV.login.phone, code: code }).then(res => {
+    if (!res.ok) return toast(res.error || 'الكود غلط');
+    setTok(role, res.token);
+    SRV.login = null;
+    toast('أهلاً ' + (res.name || ''));
+    refreshRole(role === 'shop' ? 'vendor' : role === 'courier' ? 'courier' : 'admin');
+    render();
+  });
+}
+
+function logout(role, view) {
+  setTok(role, '');
+  if (role === 'shop') SRV.vendor = null;
+  if (role === 'courier') SRV.courier = null;
+  if (role === 'admin') SRV.admin = null;
+  go(view);
+}
+
+/* ===================== لوحة المحل (سيرفر) ===================== */
+function viewVendor() {
+  if (!API.online) return viewVendorDemo();
+  if (!tok('shop')) return viewLogin('shop');
+  if (!SRV.vendor) { refreshRole('vendor'); return `<div class="wrap"><div class="empty">بنحمّل بيانات المحل...</div></div>`; }
+  const d = SRV.vendor, tab = route.tab || 'orders';
+  const w = d.wallet || { pending: 0, available: 0, sales: 0, commission: 0, delivered: 0 };
+  return `<div class="wrap">
+    <div class="sec-title"><h2>${esc(d.shop.name)}</h2><span class="pill ${d.shop.open ? 'g' : 'r'}">${d.shop.open ? 'مفتوح' : 'مقفول'}</span></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+      <div class="card" style="padding:12px"><div class="small muted">مستحق (قيد التحصيل)</div><div class="b" style="font-size:17px">${money(w.pending)}</div></div>
+      <div class="card" style="padding:12px"><div class="small muted">متاح للسحب</div><div class="b" style="font-size:17px;color:var(--brand-d)">${money(w.available)}</div></div>
+      <div class="card" style="padding:12px"><div class="small muted">المبيعات</div><div class="b" style="font-size:17px">${money(w.sales)}</div></div>
+      <div class="card" style="padding:12px"><div class="small muted">العمولة (${(S.settings.commission || 1)}%)</div><div class="b" style="font-size:17px;color:var(--gold)">${money(w.commission)}</div></div>
+    </div>
+    <div class="tabs">
+      ${[['orders', 'الطلبات (' + d.subs.filter(s => s.status !== 'delivered').length + ')'], ['products', 'منتجاتي (' + d.products.filter(p => p.active).length + ')'], ['wallet', 'المحفظة'], ['add', 'إضافة منتج']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" onclick="route.tab='${k}';render()">${t}</button>`).join('')}
+    </div>
+    ${tab === 'orders' ? `<div style="display:grid;gap:10px">
+      ${d.subs.map(s => {
+        const st = SUB_STATUS[s.status] || ['جديد', 'y'];
+        return `<div class="card" style="padding:12px">
+          <div class="between"><div class="b">${esc(s.orderCode || '')}</div><span class="pill ${st[1]}">${st[0]}</span></div>
+          <div class="small muted" style="margin-top:4px">${esc(s.customer.name)} • ${esc((zoneOf(s.customer.zone) || {}).name || '')} • ${s.km} كم</div>
+          <div class="small" style="margin-top:6px">${(s.items || []).map(i => esc(i.title) + ' × ' + i.qty).join(' • ')}</div>
+          <div class="sumrow" style="margin-top:6px"><span>بضاعة ${money(s.goods)} − عمولة ${money(s.commission)}</span><b>${money(s.net)}</b></div>
+          <div class="row" style="gap:8px;margin-top:8px">
+            ${s.status === 'new' ? `<button class="btn sm" onclick="shopAct('${s.id}','ready')">اقبل الطلب</button>` : ''}
+            ${s.status === 'ready' ? `<span class="small muted">مستني مندوب يستلم</span>` : ''}
+            ${s.status === 'picked' ? `<span class="small muted">مع المندوب ${esc(s.courierName || '')}</span>` : ''}
+          </div>
+        </div>`;
+      }).join('') || '<div class="empty">مفيش طلبات لسه.</div>'}
+    </div>` : ''}
+    ${tab === 'products' ? `<div style="display:grid;gap:10px">
+      ${d.products.filter(p => p.active).map(p => `<div class="card" style="padding:10px">
+        <div class="row">
+          <img src="${photoOf(p)}" style="width:56px;height:56px;border-radius:10px;object-fit:cover" alt="">
+          <div style="flex:1;min-width:0"><div class="b" style="font-size:13.5px">${esc(p.title)}</div>
+          <div class="small muted">${money(p.price)} • متبقي ${p.stock}</div></div>
+          <div class="row" style="gap:6px">
+            <button class="btn gray sm" onclick="shopPrice('${p.id}',${p.price})">تعديل</button>
+            <button class="btn red sm" onclick="shopDel('${p.id}')">${ic('trash', 15)}</button>
+          </div>
+        </div>
+      </div>`).join('') || '<div class="empty">مفيش منتجات، ضيف أول منتج.</div>'}
+    </div>` : ''}
+    ${tab === 'wallet' ? `<div class="card" style="padding:12px">
+      <div class="b" style="margin-bottom:8px">حركة المحفظة</div>
+      ${d.subs.filter(s => s.status !== 'canceled').map(s => `<div class="line"><div style="flex:1;min-width:0"><div class="small b">${esc(s.orderCode || '')} — ${(SUB_STATUS[s.status] || ['جديد'])[0]}</div>
+        <div class="small muted">بضاعة ${money(s.goods)} • عمولة ${money(s.commission)}</div></div>
+        <b style="color:${s.status === 'delivered' ? 'var(--brand-d)' : 'var(--muted)'}">${money(s.net)}</b></div>`).join('') || '<div class="empty">مفيش حركة لسه.</div>'}
+    </div>` : ''}
+    ${tab === 'add' ? `<div class="card" style="padding:14px">
+      <div class="field"><label>اسم المنتج</label><input id="ap-title" placeholder="مثال: أرز 5 كيلو"></div>
+      <div class="row2">
+        <div class="field"><label>السعر (جنيه)</label><input id="ap-price" type="number" inputmode="numeric" placeholder="0"></div>
+        <div class="field"><label>قبل الخصم (اختياري)</label><input id="ap-old" type="number" inputmode="numeric" placeholder="0"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>القسم</label><select id="ap-cat">${CATS.filter(c => c.id !== 'shops').map(c => `<option value="${c.id}">${c.name}</option>`).join('')}</select></div>
+        <div class="field"><label>الكمية المتاحة</label><input id="ap-stock" type="number" inputmode="numeric" value="10"></div>
+      </div>
+      <div class="field"><label>الوحدة</label><input id="ap-unit" placeholder="كيس / علبة / قطعة" value="قطعة"></div>
+      <div class="field"><label>وصف</label><textarea id="ap-desc" rows="2"></textarea></div>
+      <button class="btn wide" onclick="shopAdd()">أضف المنتج</button>
+      <div class="small muted" style="margin-top:8px">العمولة ${(S.settings.commission || 1)}% على سعر البيع.</div>
+    </div>` : ''}
+    <div style="margin-top:14px"><button class="btn ghost sm" onclick="logout('shop','vendor')">خروج</button></div>
+    <div style="height:20px"></div>
+  </div>`;
+}
+
+function shopAct(subId, status) {
+  apiCall('shopSetStatus', { subId: subId, status: status }, 'shop').then(res => {
+    if (!res.ok) return toast(res.error);
+    toast('اتحدثت حالة الطلب');
+    refreshRole('vendor');
+  });
+}
+function shopPrice(pid, old) {
+  const v = prompt('السعر الجديد:', old);
+  if (v === null) return;
+  const n = +v; if (!(n > 0)) return toast('سعر غير صحيح');
+  apiCall('shopSetPrice', { pid: pid, price: n }, 'shop').then(res => { if (!res.ok) return toast(res.error); toast('اتعدل السعر'); refreshRole('vendor'); });
+}
+function shopDel(pid) {
+  if (!confirm('تحذف المنتج؟')) return;
+  apiCall('shopDeleteProduct', { pid: pid }, 'shop').then(res => { if (!res.ok) return toast(res.error); toast('اتحذف'); refreshRole('vendor'); });
+}
+function shopAdd() {
+  const g = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const title = (g('ap-title') || '').trim(), price = +g('ap-price');
+  if (title.length < 3) return toast('اكتب اسم المنتج');
+  if (!(price > 0)) return toast('اكتب سعر صحيح');
+  apiCall('shopAddProduct', {
+    title: title, price: price, old: +g('ap-old') || 0, cat: g('ap-cat'),
+    stock: +g('ap-stock') || 1, unit: (g('ap-unit') || 'قطعة').trim(), desc: (g('ap-desc') || '').trim()
+  }, 'shop').then(res => {
+    if (!res.ok) return toast(res.error);
+    toast('اتضاف المنتج'); route.tab = 'products'; refreshRole('vendor');
+  });
+}
+
+/* ===================== لوحة المندوب (سيرفر) ===================== */
+function viewCourier() {
+  if (!API.online) return viewCourierDemo();
+  if (!tok('courier')) return viewLogin('courier');
+  if (!SRV.courier) { refreshRole('courier'); return `<div class="wrap"><div class="empty">بنحمّل المشاوير...</div></div>`; }
+  const d = SRV.courier, tab = route.tab || 'available', st = d.stats || { earned: 0, trips: 0, km: 0, active: 0 };
+  return `<div class="wrap">
+    <div class="sec-title"><h2>لوحة المندوب</h2><span class="pill g">بني عبيد</span></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px">
+      <div class="card" style="padding:10px"><div class="small muted">أرباحك</div><div class="b" style="font-size:16px;color:var(--brand-d)">${money(st.earned)}</div></div>
+      <div class="card" style="padding:10px"><div class="small muted">مشاوير</div><div class="b" style="font-size:16px">${st.trips}</div></div>
+      <div class="card" style="padding:10px"><div class="small muted">كيلومترات</div><div class="b" style="font-size:16px">${st.km} كم</div></div>
+    </div>
+    <div class="tabs">
+      ${[['available', 'المتاح (' + d.jobs.length + ')'], ['mine', 'اللي معايا (' + st.active + ')'], ['done', 'المكتمل']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" onclick="route.tab='${k}';render()">${t}</button>`).join('')}
+    </div>
+    ${tab === 'available' ? `<div style="display:grid;gap:10px">
+      ${d.jobs.map(j => `<div class="card" style="padding:12px">
+        <div class="between"><div class="b">${esc(j.orderCode || '')}</div><span class="pill g">${money(j.delivery)}</span></div>
+        <div class="small muted" style="margin-top:4px">${esc(j.shopName)} ← ${esc(j.customer.zoneName || '')}</div>
+        <div class="small muted">${j.km} كم • ${(j.items || []).length} صنف</div>
+        <button class="btn wide sm" style="margin-top:8px" onclick="courierAct('${j.id}','accept')">استلمت الطلب</button>
+      </div>`).join('') || '<div class="empty">مفيش طلبات متاحة دلوقتي. هيتحدث لوحده.</div>'}
+    </div>` : ''}
+    ${tab === 'mine' ? `<div style="display:grid;gap:10px">
+      ${(d.mine || []).filter(m => m.status === 'picked').map(m => `<div class="card" style="padding:12px">
+        <div class="between"><div class="b">${esc(m.orderCode || '')}</div><span class="pill b">${money(m.delivery)}</span></div>
+        <div class="small muted" style="margin-top:4px">${esc(m.shopName)} ← ${esc(m.customer.zoneName || (zoneOf(m.customer.zone) || {}).name || '')}</div>
+        <div class="small muted">${esc(m.customer.name)} • ${esc(m.customer.street)}</div>
+        <button class="btn wide sm" style="margin-top:8px" onclick="courierAct('${m.id}','done')">اتسلّم للعميل</button>
+      </div>`).join('') || '<div class="empty">مفيش مشوار في إيدك.</div>'}
+    </div>` : ''}
+    ${tab === 'done' ? `<div style="display:grid;gap:10px">
+      ${(d.mine || []).filter(m => m.status === 'delivered').map(m => `<div class="card" style="padding:10px">
+        <div class="between"><div class="b small">${esc(m.orderCode || '')}</div><b style="color:var(--brand-d)">${money(m.delivery)}</b></div>
+        <div class="small muted">${m.km} كم • ${esc(m.shopName)}</div>
+      </div>`).join('') || '<div class="empty">مفيش مشاوير مكتملة لسه.</div>'}
+    </div>` : ''}
+    <div style="margin-top:14px"><button class="btn ghost sm" onclick="logout('courier','courier')">خروج</button></div>
+    <div style="height:20px"></div>
+  </div>`;
+}
+
+function courierAct(subId, what) {
+  const action = what === 'accept' ? 'courierAccept' : 'courierDone';
+  apiCall(action, { subId: subId }, 'courier').then(res => {
+    if (!res.ok) return toast(res.error);
+    toast(what === 'accept' ? 'الطلب معاك' : 'اتسلّم — تحياتي');
+    refreshRole('courier');
+  });
+}
+
+/* ===================== لوحة الإدارة (سيرفر) ===================== */
+function viewAdmin() {
+  if (!API.online) return viewAdminDemo();
+  if (!tok('admin')) return viewLogin('admin');
+  if (!SRV.admin) { refreshRole('admin'); return `<div class="wrap"><div class="empty">بنحمّل بيانات الإدارة...</div></div>`; }
+  const d = SRV.admin, t = d.totals, s = d.settings || {}, tab = route.tab || 'overview';
+  return `<div class="wrap">
+    <div class="sec-title"><h2>لوحة الإدارة</h2><span class="pill g">سوق بني عبيد</span></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+      <div class="card" style="padding:12px"><div class="small muted">الطلبات</div><div class="b" style="font-size:17px">${t.orders}</div></div>
+      <div class="card" style="padding:12px"><div class="small muted">اتسلّمت</div><div class="b" style="font-size:17px">${t.delivered}</div></div>
+      <div class="card" style="padding:12px"><div class="small muted">المبيعات</div><div class="b" style="font-size:17px">${money(t.sales)}</div></div>
+      <div class="card" style="padding:12px"><div class="small muted">عمولات (${s.commissionPct}%)</div><div class="b" style="font-size:17px;color:var(--gold)">${money(t.commission)}</div></div>
+    </div>
+    <div class="tabs">
+      ${[['overview', 'آخر الطلبات'], ['money', 'العمولة والتوصيل'], ['shops', 'المحلات'], ['couriers', 'المناديب']].map(([k, txt]) => `<button class="${tab === k ? 'on' : ''}" onclick="route.tab='${k}';render()">${txt}</button>`).join('')}
+    </div>
+    ${tab === 'overview' ? `<div style="display:grid;gap:10px">
+      ${d.recent.map(x => `<div class="card" style="padding:10px">
+        <div class="between"><div class="b small">${esc(x.orderCode || '')} — ${esc(x.shopName)}</div><span class="pill">${(SUB_STATUS[x.status] || ['جديد'])[0]}</span></div>
+        <div class="small muted">${esc(x.customer.name)} • ${x.km} كم • عمولة ${money(x.commission)}</div>
+      </div>`).join('') || '<div class="empty">مفيش طلبات لسه.</div>'}
+    </div>` : ''}
+    ${tab === 'money' ? `<div class="card" style="padding:14px">
+      <div class="field"><label>العمولة (%)</label><input id="st-com" type="number" step="0.1" inputmode="decimal" value="${s.commissionPct}"></div>
+      <div class="row2">
+        <div class="field"><label>أساسي (جنيه)</label><input id="st-base" type="number" inputmode="numeric" value="${s.baseFee}"></div>
+        <div class="field"><label>لكل كيلومتر</label><input id="st-km" type="number" inputmode="numeric" value="${s.perKm}"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>حد أدنى</label><input id="st-min" type="number" inputmode="numeric" value="${s.minFee}"></div>
+        <div class="field"><label>حد أقصى</label><input id="st-max" type="number" inputmode="numeric" value="${s.maxFee}"></div>
+      </div>
+      <div class="small muted" style="margin-bottom:10px">مثال: مشوار نص كيلو = ${Math.round(Math.min(+s.maxFee, Math.max(+s.minFee, +s.baseFee + +s.perKm * 0.5)))} ج</div>
+      <button class="btn wide" onclick="adminSaveSettings()">حفظ الإعدادات</button>
+    </div>` : ''}
+    ${tab === 'shops' ? `<div style="display:grid;gap:8px">
+      ${d.shops.map(x => `<div class="card" style="padding:10px"><div class="between"><div class="b small">${esc(x.name)}</div>
+        <button class="btn ${x.active ? 'red' : ''} sm" onclick="adminShopActive('${x.id}',${!x.active})">${x.active ? 'إيقاف' : 'تفعيل'}</button></div>
+        <div class="small muted">${esc((zoneOf(x.zone) || {}).name || '')} • ${esc(x.phone)}</div></div>`).join('')}
+    </div>` : ''}
+    ${tab === 'couriers' ? `<div style="display:grid;gap:8px">
+      ${d.couriers.map(x => `<div class="card" style="padding:10px"><div class="between"><div class="b small">${esc(x.name)}</div><span class="pill ${x.active ? 'g' : 'r'}">${x.active ? 'متاح' : 'موقوف'}</span></div>
+        <div class="small muted">${esc(x.phone)}</div></div>`).join('')}
+    </div>` : ''}
+    <div style="margin-top:14px"><button class="btn ghost sm" onclick="logout('admin','admin')">خروج</button></div>
+    <div style="height:20px"></div>
+  </div>`;
+}
+
+function adminSaveSettings() {
+  const g = id => +(document.getElementById(id) || {}).value;
+  const body = { commissionPct: g('st-com'), baseFee: g('st-base'), perKm: g('st-km'), minFee: g('st-min'), maxFee: g('st-max') };
+  apiCall('adminSetSettings', body, 'admin').then(res => {
+    if (!res.ok) return toast(res.error);
+    toast('اتحفظت الإعدادات');
+    apiCall('catalog').then(c => { if (c.ok) applyCatalog(c); refreshRole('admin'); });
+  });
+}
+function adminShopActive(shopId, active) {
+  apiCall('adminShopActive', { shopId: shopId, active: active }, 'admin').then(res => {
+    if (!res.ok) return toast(res.error);
+    refreshRole('admin');
+  });
+}
+
+/* ===================== إنشاء الطلب (سيرفر) ===================== */
+function doCheckout() {
+  const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const name = (val('ck-name') || '').trim();
+  const phone = (val('ck-phone') || '').trim();
+  const zone = val('ck-zone');
+  const addr = (val('ck-addr') || '').trim();
+  const pay = val('ck-pay') || 'cod';
+  if (name.length < 3) return toast('اكتب الاسم');
+  if (!/^01[0-9]{9}$/.test(phone)) return toast('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01');
+  if (addr.length < 6) return toast('اكتب العنوان بالتفصيل');
+  const cons = document.getElementById('ck-consent');
+  if (!cons || !cons.checked) return toast('لازم توافق على استخدام بياناتك عشان نوصّل الطلب');
+
+  if (!API.online) {
+    const o = placeOrder({ name: name, phone: phone, zone: zone, street: addr, pay: pay });
+    if (!o) return toast('السلة فاضية');
+    route.zone = zone; route.last = o.id; go('orderdone', o.id);
+    return;
+  }
+  if (!SRV.catalog) return toast('مفيش اتصال بالسيرفر — الطلب متوقف دلوقتي');
+  const items = S.cart.map(c => ({ pid: c.pid, qty: c.qty }));
+  if (!items.length) return toast('السلة فاضية');
+  toast('بنبعت الطلب...');
+  apiCall('placeOrder', { items: items, customer: { name: name, phone: phone, zone: zone, street: addr, pay: pay }, consent: true })
+    .then(res => {
+      if (!res.ok) return toast(res.error || 'مش عارف أسجل الطلب');
+      const o = res.order;
+      const local = {
+        id: o.id, code: o.code, ts: o.ts, customer: { name: name, phone: phone, zone: zone, street: addr, pay: pay },
+        goods: o.goods, delivery: o.delivery, total: o.total, commission: o.commission,
+        subs: o.subs.map(s => {
+          const mine = S.cart.filter(c => { const p = prodOf(c.pid); return p && p.shop === s.shopId; });
+          return {
+            id: s.id, shop: s.shopId, shopName: s.shopName,
+            items: mine.map(c => { const p = prodOf(c.pid) || {}; return { title: p.title || '', price: p.price || 0, qty: c.qty }; }),
+            goods: s.goods, delivery: s.delivery, km: s.km, commission: s.commission, net: s.net, status: s.status
+          };
+        })
+      };
+      local.status = orderStatus(local);
+      S.orders.unshift(local);
+      S.cart = [];
+      try { const list = JSON.parse(localStorage.getItem('sooq_orders') || '[]'); list.unshift({ code: o.code, phone: phone }); localStorage.setItem('sooq_orders', JSON.stringify(list.slice(0, 20))); } catch (e) {}
+      save();
+      route.last = local.id;
+      go('orderdone', local.id);
+    });
+}
+
+/* نشغّل الاتصال بالسيرفر بعد ما كل الدوال اتعرّفت */
+boot();
+
 </script>
 </body>
 </html>
