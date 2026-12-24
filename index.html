@@ -457,8 +457,8 @@ function viewHome(){
       </div>
     </div>
     <div class="row" style="margin:10px 2px 0;gap:6px;flex-wrap:wrap">
-      <span class="pill g">${ic('truck',13)} التوصيل يبدأ من ${money(S.settings.min)}</span>
-      <span class="pill b">عمولة المحلات ${S.settings.commission}% بس</span>
+      <span class="pill g">${ic('truck',13)} التوصيل ${money((S.settings.mode==='flat') ? S.settings.flat : S.settings.min)} على الطلب</span>
+      <span class="pill b">${(S.settings.commission>0) ? 'عمولة المحلات '+S.settings.commission+'% بس' : 'بدون عمولة على المحلات دلوقتي'}</span>
     </div>
     <div class="sec-title"><h2>الأقسام</h2><span class="more" onclick="go('shops')">كل المحلات</span></div>
     <div class="cats">
