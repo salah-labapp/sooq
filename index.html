@@ -298,11 +298,11 @@ function cartGroups(custZone){
   const z=custZone||route.zone||'z1';
   const by={};
   cartItems().forEach(it=>{ (by[it.p.shop]=by[it.p.shop]||[]).push(it) });
-  return Object.keys(by).map(sid=>{
+  return Object.keys(by).map((sid,i)=>{
     const shop=shopOf(sid), items=by[sid];
     const goods=items.reduce((a,x)=>a+x.p.price*x.qty,0);
     const com=commissionOf(goods);
-    const dl=deliveryFor(shop.zone,z);
+    const dl=deliveryFor(shop.zone,z,i);
     return {shop,items,goods,commission:com,net:goods-com,delivery:dl.fee,km:dl.km};
   });
 }
@@ -1207,14 +1207,16 @@ function haversine(a, b) {
 }
 
 /* نفس حساب السيرفر بالظبط — للعرض بس؛ السيرفر هو اللي بيحسب فعليًا */
-function deliveryFor(shopZoneId, custZoneId) {
+function deliveryFor(shopZoneId, custZoneId, idx) {
   const a = ZONES.find(z => z.id === shopZoneId) || ZONES[0];
   const b = ZONES.find(z => z.id === custZoneId) || ZONES[0];
   let km = Math.round(haversine(a, b) * 2) / 2;
   if (!km || km < 0.5) km = 0.5;
-  const st = S.settings || { base: 10, perKm: 4, min: 12, max: 35 };
+  const st = S.settings || {};
+  const first = (idx === undefined || idx === 0);
+  if ((st.mode || 'flat') === 'flat') return { km: km, fee: first ? (st.flat === undefined ? 15 : st.flat) : 0 };
   const fee = Math.round(Math.min(st.max, Math.max(st.min, st.base + st.perKm * km)));
-  return { km: km, fee: fee };
+  return { km: km, fee: first ? fee : 0 };
 }
 function commissionOf(price) {
   const pct = (S.settings && S.settings.commission) || 1;
@@ -1222,7 +1224,9 @@ function commissionOf(price) {
 }
 
 function applyCatalog(res) {
-  S.settings = { commission: res.settings.commissionPct, base: res.settings.baseFee, perKm: res.settings.perKm, min: res.settings.minFee, max: res.settings.maxFee };
+  S.settings = { commission: res.settings.commissionPct, mode: res.settings.deliveryMode || 'flat',
+    flat: Number(res.settings.flatFee === undefined ? 15 : res.settings.flatFee),
+    base: res.settings.baseFee, perKm: res.settings.perKm, min: res.settings.minFee, max: res.settings.maxFee };
   S.shops = (res.shops || []).map(s => ({ id: s.id, name: s.name, cat: s.cat, zone: s.zone, phone: s.phone, rating: s.rating, open: s.open, desc: s.desc }));
   S.products = (res.products || []).map(p => ({ id: p.id, shop: p.shop, cat: p.cat, title: p.title, price: p.price, old: p.old, unit: p.unit, stock: p.stock, desc: p.desc, photo: p.photo }));
   if (res.zones && res.zones.length) { ZONES.length = 0; res.zones.forEach(z => ZONES.push(z)); }
